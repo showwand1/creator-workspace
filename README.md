@@ -1,0 +1,53 @@
+# Veode
+
+Next.js + TypeScript + Supabase login + Recharts. Free to host on Vercel.
+
+## Run it on your PC
+1. Open this folder in a terminal.
+2. `npm install`
+3. `npm run dev`
+4. Open http://localhost:3000
+
+Without Supabase keys the site runs in demo mode (no login needed).
+
+## Turn on real logins
+1. Make a free project at supabase.com.
+2. Project Settings -> API: copy the Project URL and the anon public key.
+3. Copy `.env.local.example` to `.env.local` and paste both values in.
+4. Stop and restart `npm run dev`.
+(For quick testing, in Supabase go to Authentication -> Providers -> Email and turn off "Confirm email".)
+
+## Enable editor workspaces
+1. In Supabase SQL Editor, run `supabase/migrations/20261219_team_access.sql`.
+2. Copy the `service_role` secret from Supabase Project Settings -> API into `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` and your hosting provider's server environment variables. Keep it private; do not use a `NEXT_PUBLIC_` prefix.
+3. In Supabase Authentication -> URL Configuration, allow `http://localhost:3000/auth/callback` and your deployed site's `/auth/callback` URL.
+4. Configure Supabase Auth email delivery/SMTP before sending invitations in production.
+5. Sign in as the workspace owner and use **Team** in the sidebar to invite editors and set their page access.
+
+The migration creates a private workspace and thumbnail bucket. On the owner's first visit after deployment, existing browser-local calendar entries are imported into the shared workspace. Editors can view enabled Overview, Tracker, and Calendar sections, and can optionally add finished-edit links; calendar contents cannot be edited by editors. YouTube data and video metrics remain owner-only. Editors must use the invited email address to accept their invitation.
+
+## Put it online (Vercel, free)
+1. Upload this folder to a GitHub repository (the `.env.local` file is ignored on purpose).
+2. On vercel.com choose "Add New Project" and pick the repository.
+3. Under Environment Variables add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.
+4. Click Deploy. Then add your own domain under Project Settings -> Domains.
+
+## Connect YouTube (free)
+1. Go to console.cloud.google.com and create a project (any name).
+2. APIs & Services -> Library: enable "YouTube Data API v3" and "YouTube Analytics API".
+3. APIs & Services -> OAuth consent screen: choose External, fill in the app name (Veode) and your email.
+   Under "Test users", add the Google account that owns your channel. Add these scopes:
+   youtube.readonly, youtube.force-ssl, yt-analytics.readonly, yt-analytics-monetary.readonly.
+4. Credentials -> Create credentials -> OAuth client ID -> Web application.
+   Authorized redirect URIs (add both):
+   - http://localhost:3000/api/youtube/callback
+   - https://YOUR-VERCEL-DOMAIN/api/youtube/callback
+5. Copy the Client ID and Client secret into `.env.local` (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).
+   On Vercel, add the same two as Environment Variables.
+6. Restart `npm run dev`, open Settings and press Connect on YouTube.
+
+While the Google app is in "Testing" mode, Google makes the connection expire after 7 days, so you press Connect again.
+Making it permanent for other people means publishing the app and passing Google's review.
+
+The Content page lists uploads from the connected channel and loads older uploads in pages. Average view duration and engagement analytics use the last 30 complete days. Uploads shorter than 60 seconds are classified as Shorts. YouTube's public Analytics API does not expose video thumbnail impressions or thumbnail CTR, so Veode marks those metrics as unavailable rather than showing unrelated ad-impression data.
+Reconnect YouTube in Settings after granting new Google scopes. The `youtube.force-ssl` scope is needed to edit video titles, descriptions, and tags from Veode.
