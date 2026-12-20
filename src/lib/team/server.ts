@@ -67,6 +67,25 @@ export async function getTeamContext(request: NextRequest): Promise<TeamContext 
     : memberships?.find((item) => item.role === 'editor') ?? memberships?.find((item) => item.role === 'owner')
 
   if (!membership) {
+    if (activeWorkspace) {
+      throw new Error('You are not a member of the selected workspace. Accept the invitation or choose a workspace you belong to.')
+    }
+
+    if (user.email) {
+      const { data: invitation, error: invitationError } = await admin
+        .from('workspace_invitations')
+        .select('workspace_id')
+        .eq('email', user.email.toLowerCase())
+        .eq('status', 'pending')
+        .gt('expires_at', new Date().toISOString())
+        .limit(1)
+        .maybeSingle()
+      if (invitationError) throw new Error(`Could not check workspace invitations: ${invitationError.message}`)
+      if (invitation) {
+        throw new Error('You have a pending workspace invitation. Open the invitation link to join before continuing.')
+      }
+    }
+
     const { data: workspace, error: workspaceError } = await admin
       .from('workspaces')
       .select('id')
