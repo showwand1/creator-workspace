@@ -28,6 +28,8 @@ export async function middleware(request: NextRequest) {
   if (!data.user && !isLogin) {
     const to = request.nextUrl.clone()
     to.pathname = '/login'
+    to.search = ''
+    to.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`)
     return NextResponse.redirect(to)
   }
   if (data.user && isLogin) {

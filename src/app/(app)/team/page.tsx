@@ -11,7 +11,8 @@ type Member = {
 }
 type Invitation = {
   id: string
-  email: string
+  email: string | null
+  invite_type: 'email' | 'link'
   permissions: TeamAccess['permissions']
   expires_at: string
 }
@@ -29,8 +30,8 @@ const DEFAULT_EDITOR_PERMISSIONS: TeamAccess['permissions'] = {
 
 export default function TeamPage() {
   const [data, setData] = useState<TeamData>({ members: [], invitations: [] })
-  const [email, setEmail] = useState('')
   const [permissions, setPermissions] = useState(DEFAULT_EDITOR_PERMISSIONS)
+  const [inviteLink, setInviteLink] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -68,11 +69,35 @@ export default function TeamPage() {
     }
   }
 
-  async function invite(event: React.FormEvent) {
-    event.preventDefault()
-    if (await sendRequest('/api/team', 'POST', { email, permissions })) {
-      setEmail('')
-      setMessage('Invitation sent. The editor will receive an email sign-in link.')
+  async function createInviteLink() {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    setInviteLink('')
+    try {
+      const response = await fetch('/api/team/invite-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissions }),
+      })
+      const body = await response.json() as { inviteUrl?: string; error?: string }
+      if (!response.ok || !body.inviteUrl) throw new Error(body.error ?? 'Could not create an invite link.')
+      setInviteLink(body.inviteUrl)
+      await load()
+      setMessage('Invite link created. It expires in 7 days and can be used once.')
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not create an invite link.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyInviteLink() {
+    try {
+      await navigator.clipboard.writeText(inviteLink)
+      setMessage('Invite link copied. Send it only to the editor you intend to invite.')
+    } catch {
+      setError('Could not copy automatically. Select the link and copy it manually.')
     }
   }
 
@@ -104,17 +129,13 @@ export default function TeamPage() {
       {error && <p className="thumbnail-error" role="alert">{error}</p>}
       {message && <p className="team-success" role="status">{message}</p>}
 
-      <form className="panel team-invite" onSubmit={(event) => void invite(event)}>
+      <section className="panel team-invite">
         <div>
           <span className="overview-eyebrow">INVITE AN EDITOR</span>
-          <h3>Give someone workspace access</h3>
-          <p className="muted">They will sign in with the invited email address.</p>
+          <h3>Create a shareable invite link</h3>
+          <p className="muted">Anyone with the link can join once. It expires after 7 days.</p>
         </div>
         <div className="team-invite-fields">
-          <div className="field">
-            <label htmlFor="team-email">Email address</label>
-            <input id="team-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="editor@example.com" />
-          </div>
           <fieldset className="team-options">
             <legend>Pages they can view</legend>
             {SECTIONS.map(([id, label]) => (
@@ -132,8 +153,19 @@ export default function TeamPage() {
             </select>
           </div>
         </div>
-        <button className="btn primary" disabled={busy}>{busy ? 'Working…' : 'Send invitation'}</button>
-      </form>
+        <div className="row">
+          <button className="btn primary" type="button" disabled={busy} onClick={() => void createInviteLink()}>
+            {busy ? 'Creating…' : 'Create invite link'}
+          </button>
+          {inviteLink && (
+            <div className="team-link-result">
+              <label className="sr-only" htmlFor="team-invite-link">Invite link</label>
+              <input id="team-invite-link" type="url" readOnly value={inviteLink} onFocus={(event) => event.currentTarget.select()} />
+              <button className="btn" type="button" onClick={() => void copyInviteLink()}>Copy link</button>
+            </div>
+          )}
+        </div>
+      </section>
 
       <section className="panel team-list">
         <div className="team-list-heading">
@@ -199,7 +231,7 @@ export default function TeamPage() {
           {data.invitations.map((invitation) => (
             <article className="team-member" key={invitation.id}>
               <div className="team-member-identity">
-                <strong>{invitation.email}</strong>
+                <strong>{invitation.invite_type === 'link' ? 'Editor invite link' : invitation.email}</strong>
                 <span className="muted">Expires {new Date(invitation.expires_at).toLocaleDateString()}</span>
               </div>
               <span className="team-role">Pending</span>

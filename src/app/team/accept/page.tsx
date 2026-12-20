@@ -8,7 +8,12 @@ export default function AcceptTeamInvitationPage() {
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    fetch('/api/team/accept', { method: 'POST' })
+    const token = new URLSearchParams(window.location.search).get('token')
+    fetch('/api/team/accept', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      ...(token ? { body: JSON.stringify({ token }) } : {}),
+    })
       .then(async (response) => {
         const body = await response.json() as { error?: string }
         if (!response.ok) throw new Error(body.error ?? 'Could not accept this invitation.')

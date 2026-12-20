@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
 
     const [membersResult, invitationsResult] = await Promise.all([
       team.admin.from('workspace_members').select('user_id, role, permissions, created_at').eq('workspace_id', team.workspaceId),
-      team.admin.from('workspace_invitations').select('id, email, permissions, status, expires_at, created_at').eq('workspace_id', team.workspaceId).eq('status', 'pending'),
+      team.admin.from('workspace_invitations').select('id, email, invite_type, permissions, status, expires_at, created_at').eq('workspace_id', team.workspaceId).eq('status', 'pending'),
     ])
     if (membersResult.error) throw new Error(`Could not load team members: ${membersResult.error.message}`)
     if (invitationsResult.error) throw new Error(`Could not load invitations: ${invitationsResult.error.message}`)

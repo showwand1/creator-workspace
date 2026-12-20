@@ -10,7 +10,7 @@ const YT_MESSAGES: Record<string, string> = {
   connected: 'YouTube is connected.',
   denied: 'You cancelled the YouTube permission screen, so nothing was connected.',
   error: 'Something went wrong while connecting YouTube. Please try again.',
-  notconfigured: 'YouTube login is not set up yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env.local file (steps are in README.md), then restart the site.',
+  notconfigured: 'YouTube sign-in is not configured for this deployment. On Vercel, add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET under Project Settings → Environment Variables, then redeploy. For local development, add them to .env.local and restart the dev server.',
 }
 
 const PREVIEWS: { name: SfxName; label: string }[] = [

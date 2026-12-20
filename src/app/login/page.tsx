@@ -11,7 +11,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [canResendConfirmation, setCanResendConfirmation] = useState(false)
   const supabase = getSupabase()
+
+  function getPostLoginPath() {
+    const requested = new URLSearchParams(window.location.search).get('next')
+    return requested?.startsWith('/') && !requested.startsWith('//') ? requested : '/'
+  }
+
+  function authCallbackUrl() {
+    const callback = new URL('/auth/callback', window.location.origin)
+    callback.searchParams.set('next', getPostLoginPath())
+    return callback.toString()
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -22,17 +34,40 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) setMsg(error.message)
       else {
-        router.push('/')
+        router.replace(getPostLoginPath())
         router.refresh()
       }
     } else {
-      const { data, error } = await supabase.auth.signUp({ email, password })
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: authCallbackUrl() },
+      })
       if (error) setMsg(error.message)
       else if (data.session) {
-        router.push('/')
+        router.replace(getPostLoginPath())
         router.refresh()
-      } else setMsg('Account created. Check your email for a confirmation link, then sign in.')
+      } else {
+        setCanResendConfirmation(true)
+        setMsg('Account created. Check your email for a confirmation link before signing in.')
+      }
     }
+    setBusy(false)
+  }
+
+  async function resendConfirmation() {
+    if (!supabase || !email.trim()) {
+      setMsg('Enter the email address you used to create your account first.')
+      return
+    }
+    setBusy(true)
+    setMsg('')
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: { emailRedirectTo: authCallbackUrl() },
+    })
+    setMsg(error ? `Could not resend confirmation: ${error.message}` : 'Confirmation email sent. Check your inbox and spam folder.')
     setBusy(false)
   }
 
@@ -71,6 +106,11 @@ export default function LoginPage() {
                 {mode === 'in' ? 'I need an account' : 'I have an account'}
               </button>
             </div>
+            {(canResendConfirmation || mode === 'in') && (
+              <button className="btn" type="button" disabled={busy} onClick={() => void resendConfirmation()} style={{ marginTop: 12 }}>
+                Resend confirmation email
+              </button>
+            )}
           </form>
         )}
       </div>

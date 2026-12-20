@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server'
 import { getAuthenticatedAdmin, teamErrorResponse } from '@/lib/team/server'
 
 export const dynamic = 'force-dynamic'
@@ -7,6 +9,31 @@ export async function POST(request: NextRequest) {
   try {
     const authenticated = await getAuthenticatedAdmin(request)
     if (!authenticated) return Response.json({ error: 'Sign in using the invitation email first.' }, { status: 401 })
+    const body = await request.json().catch(() => ({})) as { token?: unknown }
+    if (typeof body.token === 'string') {
+      if (body.token.length < 32 || body.token.length > 128) {
+        return Response.json({ error: 'This invitation link is invalid.' }, { status: 400 })
+      }
+      const tokenHash = createHash('sha256').update(body.token).digest('hex')
+      const { data: workspaceId, error } = await authenticated.admin.rpc('accept_workspace_invite_link', {
+        p_token_hash: tokenHash,
+        p_user_id: authenticated.user.id,
+      })
+      if (error) return Response.json({ error: error.message }, { status: 410 })
+      if (typeof workspaceId !== 'string') {
+        return Response.json({ error: 'Could not activate this invitation.' }, { status: 500 })
+      }
+      const response = NextResponse.json({ ok: true })
+      response.cookies.set('active_workspace', workspaceId, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 30,
+      })
+      return response
+    }
+
     const workspaceId = request.cookies.get('active_workspace')?.value
     const email = authenticated.user.email?.toLowerCase()
     if (!workspaceId || !email) return Response.json({ error: 'The invitation could not be matched to this account.' }, { status: 400 })

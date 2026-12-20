@@ -18,13 +18,13 @@ Without Supabase keys the site runs in demo mode (no login needed).
 (For quick testing, in Supabase go to Authentication -> Providers -> Email and turn off "Confirm email".)
 
 ## Enable editor workspaces
-1. In Supabase SQL Editor, run `supabase/migrations/20261219_team_access.sql`.
+1. In Supabase SQL Editor, run `supabase/migrations/20261219_team_access.sql`, then `supabase/migrations/20261220_team_invite_links.sql`. If the first migration was already applied, only run the second migration.
 2. Copy the `service_role` secret from Supabase Project Settings -> API into `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` and your hosting provider's server environment variables. Keep it private; do not use a `NEXT_PUBLIC_` prefix.
 3. In Supabase Authentication -> URL Configuration, allow `http://localhost:3000/auth/callback` and your deployed site's `/auth/callback` URL.
 4. Configure Supabase Auth email delivery/SMTP before sending invitations in production.
-5. Sign in as the workspace owner and use **Team** in the sidebar to invite editors and set their page access.
+5. Sign in as the workspace owner and use **Team** in the sidebar to create a shareable editor invite link and set its page access.
 
-The migration creates a private workspace and thumbnail bucket. On the owner's first visit after deployment, existing browser-local calendar entries are imported into the shared workspace. Editors can view enabled Overview, Tracker, and Calendar sections, and can optionally add finished-edit links; calendar contents cannot be edited by editors. YouTube data and video metrics remain owner-only. Editors must use the invited email address to accept their invitation.
+The migrations create a private workspace and thumbnail bucket. On the owner's first visit after deployment, existing browser-local calendar entries are imported into the shared workspace. Invite links expire after 7 days and can be accepted once; anyone who has the link can use it, so share it only with the intended editor. Editors can view enabled Overview, Tracker, and Calendar sections, and can optionally add finished-edit links; calendar contents cannot be edited by editors. YouTube data and video metrics remain owner-only.
 
 ## Put it online (Vercel, free)
 1. Upload this folder to a GitHub repository (the `.env.local` file is ignored on purpose).
