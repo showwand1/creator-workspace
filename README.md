@@ -18,7 +18,7 @@ Without Supabase keys the site runs in demo mode (no login needed).
 (For quick testing, in Supabase go to Authentication -> Providers -> Email and turn off "Confirm email".)
 
 ## Enable editor workspaces
-1. In Supabase SQL Editor, run `supabase/migrations/20261219_team_access.sql`, then `supabase/migrations/20261220_team_invite_links.sql`. If the first migration was already applied, only run the second migration.
+1. In Supabase SQL Editor, run `supabase/migrations/20261219_team_access.sql`, then `supabase/migrations/20261220_team_invite_links.sql`, then `supabase/migrations/20261220_remove_signup_workspace_trigger.sql`. If earlier migrations were already applied, run only the migrations you have not applied yet.
 2. Copy the `service_role` secret from Supabase Project Settings -> API into `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` and your hosting provider's server environment variables. Keep it private; do not use a `NEXT_PUBLIC_` prefix.
 3. In Supabase Authentication -> URL Configuration, allow `http://localhost:3000/auth/callback` and your deployed site's `/auth/callback` URL.
 4. Configure Supabase Auth email delivery/SMTP before sending invitations in production.

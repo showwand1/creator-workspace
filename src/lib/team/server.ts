@@ -77,7 +77,7 @@ export async function getTeamContext(request: NextRequest): Promise<TeamContext 
     if (!workspaceId) {
       const { data: created, error: createError } = await admin
         .from('workspaces')
-        .insert({ owner_id: user.id })
+        .upsert({ owner_id: user.id }, { onConflict: 'owner_id' })
         .select('id')
         .single()
       if (createError) throw new Error(`Could not create workspace: ${createError.message}`)
