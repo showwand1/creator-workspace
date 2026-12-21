@@ -9,6 +9,7 @@ import {
   type Platform,
   type Preset,
   type Settings,
+  type WorkspaceGoal,
   type WidgetCfg,
 } from './data'
 import { setSfxConfig } from './sfx'
@@ -76,13 +77,20 @@ export type TeamAccess = {
   mode: 'demo' | 'cloud' | 'error'
   role: 'owner' | 'editor'
   workspaceId?: string
-  permissions: { sections: string[]; calendarAccess: 'read_only' | 'finished_links' | 'full_edit' }
+  permissions: {
+    sections: string[]
+    calendarAccess: 'read_only' | 'finished_links' | 'full_edit'
+    productionAccess: 'hidden' | 'view' | 'edit'
+    scriptAccess: 'hidden' | 'view' | 'edit'
+  }
   error?: string
 }
 
 const OWNER_ACCESS = {
   sections: ['overview', 'analytics', 'content', 'tracker', 'calendar', 'veo', 'settings', 'team'],
   calendarAccess: 'full_edit' as const,
+  productionAccess: 'edit' as const,
+  scriptAccess: 'edit' as const,
 }
 
 function useTeamAccess() {
@@ -108,7 +116,12 @@ function useTeamAccess() {
           mode: 'cloud',
           role: body.role ?? 'editor',
           workspaceId: body.workspaceId,
-          permissions: body.permissions ?? { sections: ['overview', 'tracker', 'calendar'], calendarAccess: 'read_only' },
+          permissions: body.permissions ?? {
+            sections: ['overview', 'tracker', 'calendar'],
+            calendarAccess: 'read_only',
+            productionAccess: 'view',
+            scriptAccess: 'view',
+          },
         })
       })
       .catch((error: unknown) => {
@@ -116,7 +129,7 @@ function useTeamAccess() {
           ready: true,
           mode: 'error',
           role: 'editor',
-          permissions: { sections: [], calendarAccess: 'read_only' },
+          permissions: { sections: [], calendarAccess: 'read_only', productionAccess: 'hidden', scriptAccess: 'hidden' },
           error: error instanceof Error ? error.message : 'Could not load workspace access.',
         })
       })
@@ -249,7 +262,10 @@ function useEvents(access: TeamAccess) {
     if (access.mode === 'cloud') {
       let body: { event?: CalEvent; error?: string }
       if (access.role === 'editor') {
+        const canEditWorkflow = access.permissions.productionAccess === 'edit' &&
+          access.permissions.sections.some((section) => ['overview', 'calendar'].includes(section))
         const canEditHandoff = access.permissions.sections.includes('calendar') && access.permissions.calendarAccess === 'finished_links'
+        const canEditScripts = access.permissions.sections.includes('calendar') && access.permissions.scriptAccess === 'edit'
         const response = await fetch('/api/team/calendar', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -259,11 +275,15 @@ function useEvents(access: TeamAccess) {
               editorLink: event.editorLink ?? '',
               editorLinkShared: event.editorLinkShared ?? false,
             } : {}),
-            ...(event.workflowStatus ? { workflowStatus: event.workflowStatus } : {}),
+            ...(canEditScripts ? {
+              scriptHtml: event.scriptHtml ?? '',
+              scriptVideoRefs: event.scriptVideoRefs ?? [],
+            } : {}),
+            ...(canEditWorkflow && event.workflowStatus ? { workflowStatus: event.workflowStatus } : {}),
           }),
         })
         body = await response.json()
-        if (!response.ok) throw new Error(body.error ?? 'Could not save finished-edit link.')
+        if (!response.ok) throw new Error(body.error ?? 'Could not save calendar item update.')
       } else {
         const savedEvent = await uploadCloudEvent(event)
         body = { event: savedEvent }
@@ -333,6 +353,66 @@ function useEvents(access: TeamAccess) {
   return { events, saveEvent, deleteEvent, ready, error }
 }
 
+function useWorkspaceGoal(access: TeamAccess) {
+  const [demoGoal, setDemoGoal, demoReady] = useLocal<WorkspaceGoal | null>('cw:workspace-goal', null)
+  const [cloudGoal, setCloudGoal] = useState<WorkspaceGoal | null>(null)
+  const [cloudReady, setCloudReady] = useState(false)
+  const [cloudError, setCloudError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!access.ready) return
+    if (access.mode !== 'cloud') {
+      setCloudGoal(null)
+      setCloudReady(true)
+      setCloudError(access.mode === 'error' ? access.error ?? 'Could not load the shared workspace goal.' : null)
+      return
+    }
+
+    let active = true
+    setCloudGoal(null)
+    setCloudReady(false)
+    setCloudError(null)
+    fetch('/api/team/goal', { cache: 'no-store' })
+      .then(async (response) => {
+        const body = await response.json() as { goal?: WorkspaceGoal | null; error?: string }
+        if (!response.ok) throw new Error(body.error ?? 'Could not load the shared workspace goal.')
+        if (active) setCloudGoal(body.goal ?? null)
+      })
+      .catch((error: unknown) => {
+        if (active) setCloudError(error instanceof Error ? error.message : 'Could not load the shared workspace goal.')
+      })
+      .finally(() => {
+        if (active) setCloudReady(true)
+      })
+    return () => { active = false }
+  }, [access.ready, access.mode, access.workspaceId, access.error])
+
+  const saveGoal = useCallback(async (goal: WorkspaceGoal) => {
+    if (access.mode === 'error') throw new Error(access.error ?? 'Workspace access is unavailable.')
+    if (access.mode === 'demo') {
+      setDemoGoal(goal)
+      return
+    }
+    if (access.role !== 'owner') throw new Error('Only the workspace owner can update the shared goal.')
+    const response = await fetch('/api/team/goal', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(goal),
+    })
+    const body = await response.json() as { goal?: WorkspaceGoal; error?: string }
+    if (!response.ok || !body.goal) throw new Error(body.error ?? 'Could not save the shared workspace goal.')
+    setCloudGoal(body.goal)
+    setCloudError(null)
+  }, [access, setDemoGoal])
+
+  return {
+    goal: access.mode === 'cloud' ? cloudGoal : demoGoal,
+    ready: access.mode === 'cloud' ? cloudReady : demoReady,
+    error: access.mode === 'cloud' ? cloudError : access.mode === 'error' ? access.error ?? null : null,
+    saveGoal,
+  }
+}
+
 export type YtStatus = {
   state: 'loading' | 'connected' | 'disconnected'
   title?: string
@@ -352,6 +432,10 @@ type Store = {
   saveEvent: (e: CalEvent) => Promise<void>
   deleteEvent: (id: string) => Promise<void>
   eventsError: string | null
+  workspaceGoal: WorkspaceGoal | null
+  workspaceGoalReady: boolean
+  workspaceGoalError: string | null
+  saveWorkspaceGoal: (goal: WorkspaceGoal) => Promise<void>
   presets: Preset[]
   activeId: string
   setActiveId: (id: string) => void
@@ -382,6 +466,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   })
   const teamAccess = useTeamAccess()
   const eventStore = useEvents(teamAccess)
+  const goalStore = useWorkspaceGoal(teamAccess)
   const [custom, setCustom] = useLocal<Preset[]>('cw:presets', [])
   const [activeId, setActiveId] = useLocal<string>('cw:active', JARVIS.id)
   const [widgets, setWidgets] = useLocal<WidgetCfg[]>('cw:widgets', DEFAULT_WIDGETS)
@@ -451,6 +536,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saveEvent: eventStore.saveEvent,
     deleteEvent: eventStore.deleteEvent,
     eventsError: eventStore.error,
+    workspaceGoal: goalStore.goal,
+    workspaceGoalReady: goalStore.ready,
+    workspaceGoalError: goalStore.error,
+    saveWorkspaceGoal: goalStore.saveGoal,
     presets,
     activeId: active.id,
     setActiveId,

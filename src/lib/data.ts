@@ -1,4 +1,10 @@
 export type Platform = 'youtube' | 'instagram' | 'tiktok' | 'x'
+export type WorkspaceGoal = {
+  title: string
+  startDate: string
+  endDate: string
+  notes: string
+}
 
 export const PLATFORMS: { id: Platform; name: string; short: string; color: string; weight: number }[] = [
   { id: 'youtube', name: 'YouTube', short: 'YT', color: '#ff5d73', weight: 1 },
@@ -46,6 +52,8 @@ export type CalEvent = {
   time: string // HH:MM
   kind: 'personal' | 'post'
   workflowStatus?: 'idea' | 'recorded' | 'edited' | 'published'
+  scriptHtml?: string
+  scriptVideoRefs?: string[]
   platforms: Platform[]
   description?: string
   tags?: string[]

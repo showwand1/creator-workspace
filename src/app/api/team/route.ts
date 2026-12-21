@@ -19,7 +19,13 @@ export async function GET(request: NextRequest) {
     const members = await Promise.all((membersResult.data ?? []).map(async (member) => {
       const { data, error } = await team.admin.auth.admin.getUserById(member.user_id)
       if (error) throw new Error(`Could not load a team member: ${error.message}`)
-      return { ...member, email: data.user.email ?? '' }
+      const permissions = validPermissions(member.permissions) ?? {
+        sections: [],
+        calendarAccess: 'read_only' as const,
+        productionAccess: 'hidden' as const,
+        scriptAccess: 'hidden' as const,
+      }
+      return { ...member, permissions, email: data.user.email ?? '' }
     }))
     return Response.json({ members, invitations: invitationsResult.data ?? [] })
   } catch (error) {

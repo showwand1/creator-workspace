@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { playSfx } from '@/lib/sfx'
 import { normalizeHttpUrl, PLATFORMS, type CalEvent, type Platform } from '@/lib/data'
+import ScriptEditor from './ScriptEditor'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -37,6 +38,10 @@ export default function CalendarView() {
   const canEditCalendar = teamAccess.role === 'owner'
   const canEditFinishedLink = teamAccess.role === 'owner' || (
     teamAccess.permissions.sections.includes('calendar') && teamAccess.permissions.calendarAccess === 'finished_links'
+  )
+  const canViewScripts = teamAccess.role === 'owner' || teamAccess.permissions.scriptAccess !== 'hidden'
+  const canEditScripts = teamAccess.role === 'owner' || (
+    teamAccess.permissions.sections.includes('calendar') && teamAccess.permissions.scriptAccess === 'edit'
   )
   const now = new Date()
   const [cursor, setCursor] = useState({ y: now.getFullYear(), m: now.getMonth() })
@@ -241,6 +246,8 @@ export default function CalendarView() {
               cloudStorage={teamAccess.mode === 'cloud'}
               canEditCalendar={canEditCalendar}
               canEditFinishedLink={canEditFinishedLink}
+              canViewScripts={canViewScripts}
+              canEditScripts={canEditScripts}
               dx={modal.dx}
               dy={modal.dy}
               onKindChange={(kind) => setModal((current) => current ? { ...current, postMode: kind === 'post' } : current)}
@@ -291,7 +298,7 @@ export default function CalendarView() {
 }
 
 function EventForm({
-  date, event, events, connections, canEditCalendar, canEditFinishedLink, cloudStorage, dx, dy, onKindChange, onDraftChange, onSave, onDelete, onCancel,
+  date, event, events, connections, canEditCalendar, canEditFinishedLink, canViewScripts, canEditScripts, cloudStorage, dx, dy, onKindChange, onDraftChange, onSave, onDelete, onCancel,
 }: {
   date: string
   event?: CalEvent
@@ -299,6 +306,8 @@ function EventForm({
   connections: Record<Platform, boolean>
   canEditCalendar: boolean
   canEditFinishedLink: boolean
+  canViewScripts: boolean
+  canEditScripts: boolean
   cloudStorage: boolean
   dx: number
   dy: number
@@ -321,6 +330,9 @@ function EventForm({
   const [uploading, setUploading] = useState(false)
   const [editorLink, setEditorLink] = useState(event?.editorLink ?? '')
   const [editorLinkShared, setEditorLinkShared] = useState(event?.editorLinkShared ?? false)
+  const [scriptHtml, setScriptHtml] = useState(event?.scriptHtml ?? '')
+  const [scriptVideoRefs, setScriptVideoRefs] = useState(event?.scriptVideoRefs ?? [])
+  const [activeTab, setActiveTab] = useState<'details' | 'script'>('details')
 
   const scheduledPosts = events.filter((item) => item.date === when && item.kind === 'post' && item.id !== event?.id).length
   const atPostLimit = kind === 'post' && scheduledPosts >= DAILY_POST_LIMIT
@@ -346,6 +358,8 @@ function EventForm({
       workflowStatus: event?.workflowStatus ?? 'idea',
       editorLink: editorLink.trim() || undefined,
       editorLinkShared,
+      scriptHtml,
+      scriptVideoRefs,
     } : {}),
   }
   const initialDraft: CalEvent = {
@@ -364,13 +378,15 @@ function EventForm({
       workflowStatus: event.workflowStatus ?? 'idea',
       editorLink: event.editorLink,
       editorLinkShared: event.editorLinkShared ?? false,
+      scriptHtml: event.scriptHtml ?? '',
+      scriptVideoRefs: event.scriptVideoRefs ?? [],
     } : {}),
   }
   const dirty = JSON.stringify({ ...draft, id: initialDraft.id }) !== JSON.stringify(initialDraft)
 
   useEffect(() => {
     onDraftChange(draft, dirty)
-  }, [title, when, time, kind, plats, description, tags, thumbnail, thumbnailFileName, editorLink, editorLinkShared, dirty, onDraftChange])
+  }, [title, when, time, kind, plats, description, tags, thumbnail, thumbnailFileName, editorLink, editorLinkShared, scriptHtml, scriptVideoRefs, dirty, onDraftChange])
 
   function changeKind(nextKind: 'personal' | 'post') {
     setKind(nextKind)
@@ -396,12 +412,30 @@ function EventForm({
     <div className="event-form">
       <h2 className="event-form-heading">{event ? (canEditCalendar ? (event.kind === 'post' ? 'Edit scheduled post' : 'Edit item') : 'Scheduled item details') : kind === 'post' ? 'Schedule a video' : 'Add to your calendar'}</h2>
       <div className="event-form-fields">
-      <div className="field">
-        <label htmlFor="t">Title</label>
-        <input id="t" type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!canEditCalendar} placeholder={kind === 'post' ? 'What are you posting?' : 'Dentist, birthday, edit day…'} autoFocus={canEditCalendar} />
-      </div>
-      {kind === 'post' && (
+      {kind === 'post' && canViewScripts && (
+        <div className="event-form-tabs" role="tablist" aria-label="Video editor sections">
+          <button type="button" role="tab" aria-selected={activeTab === 'details'} className={`tab ${activeTab === 'details' ? 'on' : ''}`} onClick={() => setActiveTab('details')}>Details</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'script'} className={`tab ${activeTab === 'script' ? 'on' : ''}`} onClick={() => setActiveTab('script')}>Script</button>
+        </div>
+      )}
+      {kind === 'post' && canViewScripts && activeTab === 'script' ? (
+        <ScriptEditor
+          value={scriptHtml}
+          onChange={setScriptHtml}
+          references={scriptVideoRefs}
+          onReferencesChange={setScriptVideoRefs}
+          videos={events}
+          currentVideoId={event?.id}
+          disabled={!canEditScripts}
+        />
+      ) : (
         <>
+          <div className="field">
+            <label htmlFor="t">Title</label>
+            <input id="t" type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!canEditCalendar} placeholder={kind === 'post' ? 'What are you posting?' : 'Dentist, birthday, edit day…'} autoFocus={canEditCalendar} />
+          </div>
+          {kind === 'post' && (
+            <>
           <div className="field">
             <label htmlFor="description">Description</label>
             <textarea id="description" rows={9} value={description} onChange={(e) => setDescription(e.target.value)} disabled={!canEditCalendar} placeholder="Write the video description…" />
@@ -451,6 +485,8 @@ function EventForm({
             />
             I gave the finished-edit link directly to the director to publish
           </label>
+          </>
+          )}
         </>
       )}
       <div className="row" style={{ marginBottom: 12 }}>
@@ -490,7 +526,7 @@ function EventForm({
         </div>
       )}
       <div className="row">
-        {canEditCalendar || (canEditFinishedLink && event?.kind === 'post') ? <button
+        {canEditCalendar || ((canEditFinishedLink || canEditScripts) && event?.kind === 'post') ? <button
           className="btn primary"
           data-sfx={kind === 'post' ? 'none' : undefined}
           disabled={canEditCalendar ? !canSave : Boolean(editorLink.trim() && !normalizeHttpUrl(editorLink))}
@@ -498,11 +534,18 @@ function EventForm({
           onClick={() => canEditCalendar
             ? onSave(draft, dirty)
             : onSave(
-              { ...event!, editorLink: editorLink.trim() || undefined, editorLinkShared },
-              editorLink !== (event?.editorLink ?? '') || editorLinkShared !== (event?.editorLinkShared ?? false),
+              { ...event!, editorLink: editorLink.trim() || undefined, editorLinkShared, scriptHtml, scriptVideoRefs },
+              (canEditFinishedLink && (
+                editorLink !== (event?.editorLink ?? '') ||
+                editorLinkShared !== (event?.editorLinkShared ?? false)
+              )) ||
+                (canEditScripts && (
+                  scriptHtml !== (event?.scriptHtml ?? '') ||
+                  JSON.stringify(scriptVideoRefs) !== JSON.stringify(event?.scriptVideoRefs ?? [])
+                )),
             )}
         >
-          {canEditCalendar ? (kind === 'post' ? 'Schedule post' : 'Save') : 'Save handoff details'}
+          {canEditCalendar ? (kind === 'post' ? 'Schedule post' : 'Save') : 'Save changes'}
         </button> : null}
         <button className="btn" onClick={onCancel}>Cancel</button>
         {event && canEditCalendar && <button className="btn danger" style={{ marginLeft: 'auto' }} onClick={() => onDelete(event.id)}>Delete</button>}

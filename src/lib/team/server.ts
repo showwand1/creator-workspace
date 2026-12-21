@@ -5,6 +5,8 @@ import type { NextRequest } from 'next/server'
 export type MemberPermissions = {
   sections: string[]
   calendarAccess: 'read_only' | 'finished_links' | 'full_edit'
+  productionAccess: 'hidden' | 'view' | 'edit'
+  scriptAccess: 'hidden' | 'view' | 'edit'
 }
 
 export type TeamContext = {
@@ -22,6 +24,8 @@ export function canViewSharedSchedule(team: TeamContext) {
 const OWNER_PERMISSIONS: MemberPermissions = {
   sections: ['overview', 'analytics', 'content', 'tracker', 'calendar', 'veo', 'settings', 'team'],
   calendarAccess: 'full_edit',
+  productionAccess: 'edit',
+  scriptAccess: 'edit',
 }
 
 export function createAdminClient() {
@@ -112,11 +116,13 @@ export async function getTeamContext(request: NextRequest): Promise<TeamContext 
     membership = { workspace_id: workspaceId, role: 'owner', permissions: OWNER_PERMISSIONS }
   }
 
-  const permissions = (membership.permissions ?? {}) as MemberPermissions
+  const permissions = (membership.permissions ?? {}) as Partial<MemberPermissions>
   const calendarAccess: MemberPermissions['calendarAccess'] = membership.role === 'owner'
     ? 'full_edit'
     : permissions.calendarAccess === 'finished_links' ? 'finished_links' : 'read_only'
   const sections = Array.isArray(permissions.sections) ? permissions.sections : ['overview', 'tracker', 'calendar']
+  const featureAccess = (value: unknown, fallback: MemberPermissions['productionAccess']) =>
+    value === 'hidden' || value === 'view' || value === 'edit' ? value : fallback
   return {
     admin,
     user,
@@ -127,6 +133,11 @@ export async function getTeamContext(request: NextRequest): Promise<TeamContext 
         ? sections
         : sections.filter((section) => ['overview', 'tracker', 'calendar'].includes(section)),
       calendarAccess,
+      productionAccess: featureAccess(permissions.productionAccess, 'edit'),
+      scriptAccess: featureAccess(
+        permissions.scriptAccess,
+        calendarAccess === 'finished_links' ? 'edit' : 'view',
+      ),
     },
   }
 }
@@ -153,8 +164,18 @@ export function validPermissions(value: unknown): MemberPermissions | null {
   const input = value as Record<string, unknown>
   const sections = input.sections
   const calendarAccess = input.calendarAccess
+  const productionAccess = input.productionAccess
+  const scriptAccess = input.scriptAccess
   const allowedSections = new Set(['overview', 'tracker', 'calendar'])
   if (!Array.isArray(sections) || sections.some((section) => typeof section !== 'string' || !allowedSections.has(section))) return null
   if (!['read_only', 'finished_links'].includes(String(calendarAccess))) return null
-  return { sections: [...new Set(sections as string[])], calendarAccess: calendarAccess as MemberPermissions['calendarAccess'] }
+  if (productionAccess !== undefined && !['hidden', 'view', 'edit'].includes(String(productionAccess))) return null
+  if (scriptAccess !== undefined && !['hidden', 'view', 'edit'].includes(String(scriptAccess))) return null
+  const normalizedCalendarAccess = calendarAccess as MemberPermissions['calendarAccess']
+  return {
+    sections: [...new Set(sections as string[])],
+    calendarAccess: normalizedCalendarAccess,
+    productionAccess: (productionAccess ?? 'edit') as MemberPermissions['productionAccess'],
+    scriptAccess: (scriptAccess ?? (normalizedCalendarAccess === 'finished_links' ? 'edit' : 'view')) as MemberPermissions['scriptAccess'],
+  }
 }

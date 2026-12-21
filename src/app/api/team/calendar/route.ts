@@ -24,7 +24,17 @@ export async function GET(request: NextRequest) {
       .select('event_id, payload, thumbnail_path')
       .eq('workspace_id', team.workspaceId)
     if (error) throw new Error(`Could not load calendar events: ${error.message}`)
-    const events = await Promise.all((data ?? []).map((row) => withThumbnail(row.payload as Record<string, unknown>, row.thumbnail_path, team.admin)))
+    const events = await Promise.all((data ?? []).map((row) => {
+      const payload = { ...(row.payload as Record<string, unknown>) }
+      if (team.role === 'editor') {
+        if (team.permissions.productionAccess === 'hidden') delete payload.workflowStatus
+        if (team.permissions.scriptAccess === 'hidden') {
+          delete payload.scriptHtml
+          delete payload.scriptVideoRefs
+        }
+      }
+      return withThumbnail(payload, row.thumbnail_path, team.admin)
+    }))
     return Response.json({ events })
   } catch (error) {
     return teamErrorResponse(error)
@@ -45,7 +55,14 @@ export async function POST(request: NextRequest) {
       !['personal', 'post'].includes(event.kind) ||
       !Array.isArray(event.platforms) || event.platforms.some((platform) => !['youtube', 'instagram', 'tiktok', 'x'].includes(platform)) ||
       (event.tags !== undefined && (!Array.isArray(event.tags) || event.tags.some((tag) => typeof tag !== 'string'))) ||
-      (event.editorLink !== undefined && typeof event.editorLink !== 'string')) {
+      (event.editorLink !== undefined && typeof event.editorLink !== 'string') ||
+      (event.editorLinkShared !== undefined && typeof event.editorLinkShared !== 'boolean') ||
+      (event.scriptHtml !== undefined && (typeof event.scriptHtml !== 'string' || event.scriptHtml.length > 200000)) ||
+      (event.scriptVideoRefs !== undefined && (
+        !Array.isArray(event.scriptVideoRefs) ||
+        event.scriptVideoRefs.length > 100 ||
+        event.scriptVideoRefs.some((id) => typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id))
+      ))) {
       return Response.json({ error: 'Calendar item is missing required fields.' }, { status: 400 })
     }
     const editorLink = event.editorLink?.trim() ? normalizeHttpUrl(event.editorLink) : undefined
@@ -119,25 +136,45 @@ export async function PATCH(request: NextRequest) {
   try {
     const team = await getTeamContext(request)
     if (!team) return Response.json({ error: 'Workspace membership is required.' }, { status: 403 })
-    const body = await request.json() as { id?: unknown; editorLink?: unknown; editorLinkShared?: unknown; workflowStatus?: unknown }
+    const body = await request.json() as {
+      id?: unknown
+      editorLink?: unknown
+      editorLinkShared?: unknown
+      workflowStatus?: unknown
+      scriptHtml?: unknown
+      scriptVideoRefs?: unknown
+    }
     const hasEditorLink = body.editorLink !== undefined
     const hasSharedFlag = body.editorLinkShared !== undefined
     const hasWorkflowStatus = body.workflowStatus !== undefined
+    const hasScriptHtml = body.scriptHtml !== undefined
+    const hasScriptVideoRefs = body.scriptVideoRefs !== undefined
     if (typeof body.id !== 'string' || !body.id ||
-      (!hasEditorLink && !hasSharedFlag && !hasWorkflowStatus) ||
+      (!hasEditorLink && !hasSharedFlag && !hasWorkflowStatus && !hasScriptHtml && !hasScriptVideoRefs) ||
       (hasEditorLink && typeof body.editorLink !== 'string') ||
       (hasSharedFlag && typeof body.editorLinkShared !== 'boolean') ||
-      (hasWorkflowStatus && !['idea', 'recorded', 'edited', 'published'].includes(String(body.workflowStatus)))) {
+      (hasWorkflowStatus && !['idea', 'recorded', 'edited', 'published'].includes(String(body.workflowStatus))) ||
+      (hasScriptHtml && (typeof body.scriptHtml !== 'string' || body.scriptHtml.length > 200000)) ||
+      (hasScriptVideoRefs && (
+        !Array.isArray(body.scriptVideoRefs) ||
+        body.scriptVideoRefs.length > 100 ||
+        body.scriptVideoRefs.some((id) => typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id))
+      ))) {
       return Response.json({ error: 'A calendar item and valid update fields are required.' }, { status: 400 })
     }
     if (team.role === 'editor') {
-      const canUpdateWorkflow = team.permissions.sections.some((section) => ['overview', 'calendar'].includes(section))
+      const canUpdateWorkflow = team.permissions.productionAccess === 'edit' &&
+        team.permissions.sections.some((section) => ['overview', 'calendar'].includes(section))
       const canUpdateHandoff = team.permissions.sections.includes('calendar') && team.permissions.calendarAccess === 'finished_links'
+      const canUpdateScripts = team.permissions.sections.includes('calendar') && team.permissions.scriptAccess === 'edit'
       if (hasWorkflowStatus && !canUpdateWorkflow) {
         return Response.json({ error: 'You do not have permission to update video status.' }, { status: 403 })
       }
       if ((hasEditorLink || hasSharedFlag) && !canUpdateHandoff) {
         return Response.json({ error: 'You do not have permission to update editor handoff details.' }, { status: 403 })
+      }
+      if ((hasScriptHtml || hasScriptVideoRefs) && !canUpdateScripts) {
+        return Response.json({ error: 'You do not have permission to update video scripts.' }, { status: 403 })
       }
     }
     const rawLink = typeof body.editorLink === 'string' ? body.editorLink : undefined
@@ -153,13 +190,15 @@ export async function PATCH(request: NextRequest) {
     if (loadError) throw new Error(`Could not load calendar item: ${loadError.message}`)
     if (!row) return Response.json({ error: 'Calendar item was not found.' }, { status: 404 })
     if ((row.payload as Record<string, unknown>).kind !== 'post') {
-      return Response.json({ error: 'Finished-edit links can only be added to scheduled posts.' }, { status: 400 })
+      return Response.json({ error: 'Script and handoff updates are only available for scheduled posts.' }, { status: 400 })
     }
     const payload = {
       ...(row.payload as Record<string, unknown>),
       ...(hasEditorLink ? { editorLink: link } : {}),
       ...(hasSharedFlag ? { editorLinkShared: body.editorLinkShared } : {}),
       ...(hasWorkflowStatus ? { workflowStatus: body.workflowStatus } : {}),
+      ...(hasScriptHtml ? { scriptHtml: body.scriptHtml } : {}),
+      ...(hasScriptVideoRefs ? { scriptVideoRefs: body.scriptVideoRefs } : {}),
     }
     const { error } = await team.admin.from('workspace_calendar_events')
       .update({ payload, updated_at: new Date().toISOString() })

@@ -1,6 +1,7 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
-import type { TeamAccess } from '@/lib/store'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useStore, type TeamAccess } from '@/lib/store'
+import type { WorkspaceGoal } from '@/lib/data'
 
 type Member = {
   user_id: string
@@ -26,6 +27,113 @@ const SECTIONS = [
 const DEFAULT_EDITOR_PERMISSIONS: TeamAccess['permissions'] = {
   sections: ['overview', 'tracker', 'calendar'],
   calendarAccess: 'finished_links',
+  productionAccess: 'edit',
+  scriptAccess: 'edit',
+}
+const FEATURE_ACCESS: { value: 'hidden' | 'view' | 'edit'; label: string }[] = [
+  { value: 'hidden', label: "Don't show" },
+  { value: 'view', label: 'View only' },
+  { value: 'edit', label: 'View and edit' },
+]
+
+function WorkspaceGoalEditor() {
+  const { workspaceGoal, workspaceGoalReady, workspaceGoalError, saveWorkspaceGoal } = useStore()
+  const [draft, setDraft] = useState<WorkspaceGoal>({ title: '', startDate: '', endDate: '', notes: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    if (workspaceGoalReady) {
+      setDraft(workspaceGoal ?? { title: '', startDate: '', endDate: '', notes: '' })
+    }
+  }, [workspaceGoal, workspaceGoalReady])
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await saveWorkspaceGoal(draft)
+      setMessage('Shared goal saved. It is now visible to everyone in this workspace.')
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save the shared goal.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="panel team-goal" id="workspace-goal">
+      <div>
+        <span className="overview-eyebrow">SHARED WORKSPACE GOAL</span>
+        <h3>Set a team goal</h3>
+        <p className="muted">This goal and its notes are shown across the workspace for every member to see.</p>
+      </div>
+      {workspaceGoalError && <p className="thumbnail-error" role="alert">Could not load the current goal: {workspaceGoalError}</p>}
+      {error && <p className="thumbnail-error" role="alert">{error}</p>}
+      {message && <p className="team-success" role="status">{message}</p>}
+      <form className="team-goal-form" onSubmit={(event) => void save(event)}>
+        <div className="field">
+          <label htmlFor="workspace-goal-title">Goal</label>
+          <input
+            id="workspace-goal-title"
+            type="text"
+            maxLength={200}
+            required
+            value={draft.title}
+            disabled={!workspaceGoalReady || busy}
+            onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+            placeholder="e.g. Publish 12 videos this quarter"
+          />
+        </div>
+        <div className="team-goal-dates">
+          <div className="field">
+            <label htmlFor="workspace-goal-start">Starts</label>
+            <input
+              id="workspace-goal-start"
+              type="date"
+              required
+              value={draft.startDate}
+              disabled={!workspaceGoalReady || busy}
+              onChange={(event) => setDraft((current) => ({ ...current, startDate: event.target.value }))}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="workspace-goal-end">Target date</label>
+            <input
+              id="workspace-goal-end"
+              type="date"
+              min={draft.startDate || undefined}
+              required
+              value={draft.endDate}
+              disabled={!workspaceGoalReady || busy}
+              onChange={(event) => setDraft((current) => ({ ...current, endDate: event.target.value }))}
+            />
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="workspace-goal-notes">Notes on how you&apos;ll achieve it</label>
+          <textarea
+            id="workspace-goal-notes"
+            rows={5}
+            maxLength={5000}
+            required
+            value={draft.notes}
+            disabled={!workspaceGoalReady || busy}
+            onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
+            placeholder="Add the steps, owners, or milestones the team should focus on."
+          />
+        </div>
+        <div className="row">
+          <button className="btn primary" type="submit" disabled={!workspaceGoalReady || busy}>
+            {busy ? 'Saving…' : workspaceGoal ? 'Update shared goal' : 'Set shared goal'}
+          </button>
+        </div>
+      </form>
+    </section>
+  )
 }
 
 export default function TeamPage() {
@@ -124,10 +232,15 @@ export default function TeamPage() {
         </div>
       </header>
       <p className="note">
-        Editors can see the schedule and, when allowed, add finished-edit links. Live channel analytics and video metrics remain private to you.
+        Set page access and choose whether each editor can view or update the production board and scripts. Live channel analytics and video metrics remain private to you.
+      </p>
+      <p className="muted team-access-hint">
+        Editors also need Overview or Calendar page access to open the production board, and Calendar access to open a video&apos;s script tab.
       </p>
       {error && <p className="thumbnail-error" role="alert">{error}</p>}
       {message && <p className="team-success" role="status">{message}</p>}
+
+      <WorkspaceGoalEditor />
 
       <section className="panel team-invite">
         <div>
@@ -152,6 +265,18 @@ export default function TeamPage() {
               <option value="finished_links">Add finished-edit links</option>
             </select>
           </div>
+          <label className="field">
+            <span>Production board</span>
+            <select value={permissions.productionAccess} onChange={(event) => setPermissions((current) => ({ ...current, productionAccess: event.target.value as TeamAccess['permissions']['productionAccess'] }))}>
+              {FEATURE_ACCESS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>Video scripts</span>
+            <select value={permissions.scriptAccess} onChange={(event) => setPermissions((current) => ({ ...current, scriptAccess: event.target.value as TeamAccess['permissions']['scriptAccess'] }))}>
+              {FEATURE_ACCESS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
         </div>
         <div className="row">
           <button className="btn primary" type="button" disabled={busy} onClick={() => void createInviteLink()}>
@@ -212,6 +337,28 @@ export default function TeamPage() {
                     <option value="read_only">View only</option>
                     <option value="finished_links">Add finished-edit links</option>
                   </select>
+                  <label className="team-access-control">
+                    Production board
+                    <select
+                      aria-label={`Production board access for ${member.email}`}
+                      value={member.permissions.productionAccess}
+                      disabled={busy}
+                      onChange={(event) => void updateMember(member, { productionAccess: event.target.value as TeamAccess['permissions']['productionAccess'] })}
+                    >
+                      {FEATURE_ACCESS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="team-access-control">
+                    Video scripts
+                    <select
+                      aria-label={`Video script access for ${member.email}`}
+                      value={member.permissions.scriptAccess}
+                      disabled={busy}
+                      onChange={(event) => void updateMember(member, { scriptAccess: event.target.value as TeamAccess['permissions']['scriptAccess'] })}
+                    >
+                      {FEATURE_ACCESS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </label>
                 </div>
                 <button className="btn sm danger" disabled={busy} onClick={() => void sendRequest(`/api/team?member=${encodeURIComponent(member.user_id)}`, 'DELETE')}>Remove</button>
               </>
