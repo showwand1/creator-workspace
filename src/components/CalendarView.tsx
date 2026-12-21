@@ -35,7 +35,9 @@ type ModalState = { date: string; event?: CalEvent; dx: number; dy: number; post
 export default function CalendarView() {
   const { ready, events, saveEvent, deleteEvent, connections, yt, avatar, eventsError, teamAccess } = useStore()
   const canEditCalendar = teamAccess.role === 'owner'
-  const canEditFinishedLink = teamAccess.role === 'owner' || teamAccess.permissions.calendarAccess === 'finished_links'
+  const canEditFinishedLink = teamAccess.role === 'owner' || (
+    teamAccess.permissions.sections.includes('calendar') && teamAccess.permissions.calendarAccess === 'finished_links'
+  )
   const now = new Date()
   const [cursor, setCursor] = useState({ y: now.getFullYear(), m: now.getMonth() })
   const [modal, setModal] = useState<ModalState | null>(null)
@@ -318,6 +320,7 @@ function EventForm({
   const [thumbnailError, setThumbnailError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [editorLink, setEditorLink] = useState(event?.editorLink ?? '')
+  const [editorLinkShared, setEditorLinkShared] = useState(event?.editorLinkShared ?? false)
 
   const scheduledPosts = events.filter((item) => item.date === when && item.kind === 'post' && item.id !== event?.id).length
   const atPostLimit = kind === 'post' && scheduledPosts >= DAILY_POST_LIMIT
@@ -340,7 +343,9 @@ function EventForm({
       thumbnail: thumbnail || undefined,
       thumbnailFileName: thumbnailFileName || undefined,
       thumbnailPath: thumbnail ? event?.thumbnailPath : undefined,
+      workflowStatus: event?.workflowStatus ?? 'idea',
       editorLink: editorLink.trim() || undefined,
+      editorLinkShared,
     } : {}),
   }
   const initialDraft: CalEvent = {
@@ -356,14 +361,16 @@ function EventForm({
       thumbnail: event.thumbnail,
       thumbnailFileName: event.thumbnailFileName,
       thumbnailPath: event.thumbnailPath,
+      workflowStatus: event.workflowStatus ?? 'idea',
       editorLink: event.editorLink,
+      editorLinkShared: event.editorLinkShared ?? false,
     } : {}),
   }
   const dirty = JSON.stringify({ ...draft, id: initialDraft.id }) !== JSON.stringify(initialDraft)
 
   useEffect(() => {
     onDraftChange(draft, dirty)
-  }, [title, when, time, kind, plats, description, tags, thumbnail, thumbnailFileName, editorLink, dirty, onDraftChange])
+  }, [title, when, time, kind, plats, description, tags, thumbnail, thumbnailFileName, editorLink, editorLinkShared, dirty, onDraftChange])
 
   function changeKind(nextKind: 'personal' | 'post') {
     setKind(nextKind)
@@ -435,6 +442,15 @@ function EventForm({
             <input id="editor-link" type="url" value={editorLink} onChange={(e) => setEditorLink(e.target.value)} disabled={!canEditFinishedLink} placeholder="https://drive.google.com/…" />
             {editorLink.trim() && !normalizeHttpUrl(editorLink) && <span className="thumbnail-error" role="alert">Enter a valid http or https link.</span>}
           </div>
+          <label className="check editor-handoff-check">
+            <input
+              type="checkbox"
+              checked={editorLinkShared}
+              disabled={!canEditFinishedLink}
+              onChange={(e) => setEditorLinkShared(e.target.checked)}
+            />
+            I gave the finished-edit link directly to the director to publish
+          </label>
         </>
       )}
       <div className="row" style={{ marginBottom: 12 }}>
@@ -479,9 +495,14 @@ function EventForm({
           data-sfx={kind === 'post' ? 'none' : undefined}
           disabled={canEditCalendar ? !canSave : Boolean(editorLink.trim() && !normalizeHttpUrl(editorLink))}
           style={canSave ? undefined : { opacity: 0.5 }}
-          onClick={() => canEditCalendar ? onSave(draft, dirty) : onSave({ ...event!, editorLink: editorLink.trim() || undefined }, editorLink !== (event?.editorLink ?? ''))}
+          onClick={() => canEditCalendar
+            ? onSave(draft, dirty)
+            : onSave(
+              { ...event!, editorLink: editorLink.trim() || undefined, editorLinkShared },
+              editorLink !== (event?.editorLink ?? '') || editorLinkShared !== (event?.editorLinkShared ?? false),
+            )}
         >
-          {canEditCalendar ? (kind === 'post' ? 'Schedule post' : 'Save') : 'Save finished-edit link'}
+          {canEditCalendar ? (kind === 'post' ? 'Schedule post' : 'Save') : 'Save handoff details'}
         </button> : null}
         <button className="btn" onClick={onCancel}>Cancel</button>
         {event && canEditCalendar && <button className="btn danger" style={{ marginLeft: 'auto' }} onClick={() => onDelete(event.id)}>Delete</button>}

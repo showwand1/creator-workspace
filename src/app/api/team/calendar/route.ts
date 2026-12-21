@@ -119,15 +119,32 @@ export async function PATCH(request: NextRequest) {
   try {
     const team = await getTeamContext(request)
     if (!team) return Response.json({ error: 'Workspace membership is required.' }, { status: 403 })
-    if (team.role === 'editor' && (!team.permissions.sections.includes('calendar') || team.permissions.calendarAccess !== 'finished_links')) {
-      return Response.json({ error: 'You do not have permission to add finished-edit links.' }, { status: 403 })
+    const body = await request.json() as { id?: unknown; editorLink?: unknown; editorLinkShared?: unknown; workflowStatus?: unknown }
+    const hasEditorLink = body.editorLink !== undefined
+    const hasSharedFlag = body.editorLinkShared !== undefined
+    const hasWorkflowStatus = body.workflowStatus !== undefined
+    if (typeof body.id !== 'string' || !body.id ||
+      (!hasEditorLink && !hasSharedFlag && !hasWorkflowStatus) ||
+      (hasEditorLink && typeof body.editorLink !== 'string') ||
+      (hasSharedFlag && typeof body.editorLinkShared !== 'boolean') ||
+      (hasWorkflowStatus && !['idea', 'recorded', 'edited', 'published'].includes(String(body.workflowStatus)))) {
+      return Response.json({ error: 'A calendar item and valid update fields are required.' }, { status: 400 })
     }
-    const body = await request.json() as { id?: unknown; editorLink?: unknown }
-    if (typeof body.id !== 'string' || typeof body.editorLink !== 'string') {
-      return Response.json({ error: 'A calendar item and finished-edit link are required.' }, { status: 400 })
+    if (team.role === 'editor') {
+      const canUpdateWorkflow = team.permissions.sections.some((section) => ['overview', 'calendar'].includes(section))
+      const canUpdateHandoff = team.permissions.sections.includes('calendar') && team.permissions.calendarAccess === 'finished_links'
+      if (hasWorkflowStatus && !canUpdateWorkflow) {
+        return Response.json({ error: 'You do not have permission to update video status.' }, { status: 403 })
+      }
+      if ((hasEditorLink || hasSharedFlag) && !canUpdateHandoff) {
+        return Response.json({ error: 'You do not have permission to update editor handoff details.' }, { status: 403 })
+      }
     }
-    const link = body.editorLink.trim() ? normalizeHttpUrl(body.editorLink) : undefined
-    if (body.editorLink.trim() && !link) return Response.json({ error: 'Use a valid http or https link.' }, { status: 400 })
+    const rawLink = typeof body.editorLink === 'string' ? body.editorLink : undefined
+    const link = rawLink?.trim() ? normalizeHttpUrl(rawLink) : undefined
+    if (hasEditorLink && rawLink?.trim() && !link) {
+      return Response.json({ error: 'Use a valid http or https link.' }, { status: 400 })
+    }
     const { data: row, error: loadError } = await team.admin.from('workspace_calendar_events')
       .select('payload, thumbnail_path')
       .eq('workspace_id', team.workspaceId)
@@ -138,12 +155,17 @@ export async function PATCH(request: NextRequest) {
     if ((row.payload as Record<string, unknown>).kind !== 'post') {
       return Response.json({ error: 'Finished-edit links can only be added to scheduled posts.' }, { status: 400 })
     }
-    const payload = { ...(row.payload as Record<string, unknown>), editorLink: link }
+    const payload = {
+      ...(row.payload as Record<string, unknown>),
+      ...(hasEditorLink ? { editorLink: link } : {}),
+      ...(hasSharedFlag ? { editorLinkShared: body.editorLinkShared } : {}),
+      ...(hasWorkflowStatus ? { workflowStatus: body.workflowStatus } : {}),
+    }
     const { error } = await team.admin.from('workspace_calendar_events')
       .update({ payload, updated_at: new Date().toISOString() })
       .eq('workspace_id', team.workspaceId)
       .eq('event_id', body.id)
-    if (error) throw new Error(`Could not save finished-edit link: ${error.message}`)
+    if (error) throw new Error(`Could not save calendar item update: ${error.message}`)
     return Response.json({ event: await withThumbnail(payload, row.thumbnail_path, team.admin) })
   } catch (error) {
     return teamErrorResponse(error)

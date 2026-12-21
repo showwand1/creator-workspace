@@ -642,6 +642,26 @@ td { padding-top: 11px; padding-bottom: 11px; }
 .overview-stats strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .overview-stats span { color: var(--muted); font-size: 12px; }
 .overview-text-link { display: inline-flex; gap: 7px; margin-top: 14px; color: var(--accent); font-size: 12px; font-weight: 650; }
+.workflow-board { min-width: 0; }
+.workflow-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.workflow-heading .overview-panel-heading { margin-bottom: 12px; }
+.workflow-heading > .muted { font-size: 12px; }
+.workflow-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; overflow-x: auto; padding: 2px 1px 5px; }
+.workflow-column { min-width: 175px; min-height: 180px; padding: 10px; border: 1px solid var(--line); border-top: 3px solid var(--stage-color); border-radius: 10px; background: color-mix(in srgb, var(--stage-color) 5%, var(--panel)); }
+.workflow-column-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; color: var(--stage-color); }
+.workflow-column-heading h4 { margin: 0; font-size: 13px; }
+.workflow-column-heading span { min-width: 22px; padding: 1px 6px; border-radius: 99px; background: color-mix(in srgb, var(--stage-color) 14%, transparent); font-size: 11px; text-align: center; }
+.workflow-cards { display: flex; flex-direction: column; gap: 8px; min-height: 135px; }
+.workflow-card { display: flex; flex-direction: column; gap: 5px; padding: 8px; border: 1px solid var(--line); border-left: 3px solid var(--stage-color); border-radius: 8px; background: var(--panel); }
+.workflow-card.draggable { cursor: grab; }
+.workflow-card.draggable:active { cursor: grabbing; }
+.workflow-card img { width: 100%; aspect-ratio: 16 / 9; border-radius: 5px; object-fit: cover; }
+.workflow-card-title { overflow: hidden; color: var(--text); font-size: 12px; font-weight: 650; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.workflow-card-title:hover { color: var(--stage-color); }
+.workflow-card small { color: var(--muted); font-size: 10px; }
+.workflow-card select { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 11px; }
+.workflow-empty { display: grid; min-height: 90px; place-items: center; margin: 0; border: 1px dashed color-mix(in srgb, var(--stage-color) 35%, var(--line)); border-radius: 7px; color: var(--muted); font-size: 11px; }
+.editor-handoff-check { margin: -4px 0 14px; }
 .handoff-list { display: flex; flex-direction: column; gap: 9px; }
 .handoff-item { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--text); text-decoration: none; }
 .handoff-item img, .handoff-placeholder { display: grid; flex: none; place-items: center; width: 58px; height: 34px; border-radius: 5px; background: var(--soft); object-fit: cover; color: var(--accent); }
@@ -673,6 +693,8 @@ td { padding-top: 11px; padding-bottom: 11px; }
 @media (max-width: 640px) {
   .overview-welcome { align-items: flex-start; flex-direction: column; }
   .overview-welcome h2 { font-size: 25px; }
+  .workflow-heading { flex-direction: column; gap: 0; }
+  .workflow-columns { grid-template-columns: repeat(4, minmax(210px, 1fr)); }
   .overview-aside { grid-template-columns: minmax(0, 1fr); }
   .upcoming-header { flex-direction: column; }
   .upcoming-item { grid-template-columns: 34px 62px minmax(0, 1fr) 10px; gap: 8px; padding: 7px; }

@@ -45,6 +45,7 @@ export type CalEvent = {
   date: string // YYYY-MM-DD
   time: string // HH:MM
   kind: 'personal' | 'post'
+  workflowStatus?: 'idea' | 'recorded' | 'edited' | 'published'
   platforms: Platform[]
   description?: string
   tags?: string[]
@@ -53,6 +54,7 @@ export type CalEvent = {
   thumbnailKey?: string
   thumbnailPath?: string
   editorLink?: string
+  editorLinkShared?: boolean
 }
 
 export function normalizeHttpUrl(value: string) {

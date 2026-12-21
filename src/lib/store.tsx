@@ -249,10 +249,18 @@ function useEvents(access: TeamAccess) {
     if (access.mode === 'cloud') {
       let body: { event?: CalEvent; error?: string }
       if (access.role === 'editor') {
+        const canEditHandoff = access.permissions.sections.includes('calendar') && access.permissions.calendarAccess === 'finished_links'
         const response = await fetch('/api/team/calendar', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: event.id, editorLink: event.editorLink ?? '' }),
+          body: JSON.stringify({
+            id: event.id,
+            ...(canEditHandoff ? {
+              editorLink: event.editorLink ?? '',
+              editorLinkShared: event.editorLinkShared ?? false,
+            } : {}),
+            ...(event.workflowStatus ? { workflowStatus: event.workflowStatus } : {}),
+          }),
         })
         body = await response.json()
         if (!response.ok) throw new Error(body.error ?? 'Could not save finished-edit link.')
