@@ -1,10 +1,16 @@
 import { NextRequest } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizeHttpUrl, type CalEvent } from '@/lib/data'
+import { sendWorkspacePush } from '@/lib/notifications/push'
 import { canViewSharedSchedule, getTeamContext, teamErrorResponse } from '@/lib/team/server'
 
 const BUCKET = 'workspace-thumbnails'
 export const dynamic = 'force-dynamic'
+
+function workflowStatusLabel(status: unknown) {
+  const value = String(status)
+  return value.charAt(0).toUpperCase() + value.slice(1)
+}
 
 async function withThumbnail(event: Record<string, unknown>, path: string | null, admin: SupabaseClient) {
   if (!path) return { ...event, thumbnail: undefined, thumbnailPath: undefined }
@@ -83,7 +89,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { data: previous, error: previousError } = await team.admin.from('workspace_calendar_events')
-      .select('thumbnail_path')
+      .select('thumbnail_path, payload')
       .eq('workspace_id', team.workspaceId)
       .eq('event_id', event.id)
       .maybeSingle()
@@ -122,6 +128,19 @@ export async function POST(request: NextRequest) {
     }, { onConflict: 'workspace_id,event_id' })
     if (saveError?.code === '23514') return Response.json({ error: saveError.message }, { status: 409 })
     if (saveError) throw new Error(`Could not save calendar item: ${saveError.message}`)
+    const previousStatus = (previous?.payload as Record<string, unknown> | undefined)?.workflowStatus ?? 'idea'
+    const nextStatus = payload.workflowStatus ?? 'idea'
+    if (previous && payload.kind === 'post' && previousStatus !== nextStatus) {
+      try {
+        await sendWorkspacePush(team.admin, team.workspaceId, {
+          title: `Video moved to ${workflowStatusLabel(nextStatus)}`,
+          body: `${payload.title} was moved to ${workflowStatusLabel(nextStatus)} by ${team.user.email ?? 'your editor'}.`,
+          url: '/production',
+        })
+      } catch (error) {
+        console.error('Video status notification could not be sent:', error)
+      }
+    }
     if (previous?.thumbnail_path && previous.thumbnail_path !== thumbnailPath) {
       const { error } = await team.admin.storage.from(BUCKET).remove([previous.thumbnail_path])
       if (error) throw new Error(`Calendar item was saved, but its previous thumbnail could not be removed: ${error.message}`)
@@ -205,6 +224,18 @@ export async function PATCH(request: NextRequest) {
       .eq('workspace_id', team.workspaceId)
       .eq('event_id', body.id)
     if (error) throw new Error(`Could not save calendar item update: ${error.message}`)
+    const previousStatus = (row.payload as Record<string, unknown>).workflowStatus ?? 'idea'
+    if (hasWorkflowStatus && previousStatus !== body.workflowStatus) {
+      try {
+        await sendWorkspacePush(team.admin, team.workspaceId, {
+          title: `Video moved to ${workflowStatusLabel(body.workflowStatus)}`,
+          body: `${String((row.payload as Record<string, unknown>).title)} was moved to ${workflowStatusLabel(body.workflowStatus)} by ${team.user.email ?? 'your editor'}.`,
+          url: '/production',
+        })
+      } catch (pushError) {
+        console.error('Video status notification could not be sent:', pushError)
+      }
+    }
     return Response.json({ event: await withThumbnail(payload, row.thumbnail_path, team.admin) })
   } catch (error) {
     return teamErrorResponse(error)

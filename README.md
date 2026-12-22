@@ -24,6 +24,14 @@ Without Supabase keys the site runs in demo mode (no login needed).
 4. Configure Supabase Auth email delivery/SMTP before sending invitations in production.
 5. Sign in as the workspace owner and use **Team** in the sidebar to create a shareable editor invite link and set its page access.
 
+## Enable phone notifications
+1. Run `supabase/migrations/20261222_push_notifications.sql` in the Supabase SQL Editor.
+2. Generate VAPID keys with `npx web-push generate-vapid-keys`. Add the public key as `WEB_PUSH_PUBLIC_KEY`, the private key as `WEB_PUSH_PRIVATE_KEY`, and a contact such as `mailto:you@example.com` as `WEB_PUSH_CONTACT`. Add a long random value as `CRON_SECRET`. Set these in `.env.local` and your deployment environment; never expose the private key or cron secret to the browser.
+3. Redeploy after setting the environment variables. On a phone, sign in as the workspace owner, open **Settings → Phone notifications**, and enable push on that device. On iPhone, add the site to the Home Screen and open it from there before enabling notifications.
+4. Vercel's daily UTC cron jobs invoke the protected daily-reminder route throughout the day so it can match each workspace's local reminder hour. The reminder defaults to 9:00 AM in the phone's time zone and can be changed in Settings. On Vercel Hobby, a job may run at any point within its scheduled UTC hour. The route only sends when there are scheduled, unpublished posts for that date.
+
+Editor production-stage changes notify the owner's subscribed devices. The daily reminder lists scheduled videos that have not been marked published. Browsers must allow notifications, and push delivery requires HTTPS outside local development.
+
 The migrations create a private workspace and thumbnail bucket. On the owner's first visit after deployment, existing browser-local calendar entries are imported into the shared workspace. Invite links expire after 7 days and can be accepted once; anyone who has the link can use it, so share it only with the intended editor. Editors can view enabled Overview, Tracker, and Calendar sections, and can optionally add finished-edit links; calendar contents cannot be edited by editors. YouTube data and video metrics remain owner-only.
 
 ## Put it online (Vercel, free)

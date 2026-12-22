@@ -11,3 +11,5 @@ create table if not exists public.workspace_goals (
 alter table public.workspace_goals enable row level security;
 revoke all on public.workspace_goals from anon, authenticated;
 grant all on public.workspace_goals to service_role;
+
+notify pgrst, 'reload schema';

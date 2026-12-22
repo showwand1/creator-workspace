@@ -5,6 +5,7 @@ import { getSupabase } from '@/lib/supabase/client'
 import { useStore } from '@/lib/store'
 import { PLATFORMS } from '@/lib/data'
 import { playSfx, type SfxName } from '@/lib/sfx'
+import NotificationSettings from '@/components/NotificationSettings'
 
 const YT_MESSAGES: Record<string, string> = {
   connected: 'YouTube is connected.',
@@ -125,6 +126,9 @@ export default function SettingsView() {
           </div>
         </div>
       </div>
+
+      <h2 style={{ margin: '26px 0 10px' }}>Phone notifications</h2>
+      <NotificationSettings />
 
       <h2 style={{ margin: '26px 0 10px' }}>Motion and display</h2>
       <div className="panel">
