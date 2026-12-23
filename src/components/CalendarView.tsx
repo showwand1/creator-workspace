@@ -5,6 +5,7 @@ import { useStore } from '@/lib/store'
 import { playSfx } from '@/lib/sfx'
 import { normalizeHttpUrl, PLATFORMS, type CalEvent, type Platform } from '@/lib/data'
 import ScriptEditor from './ScriptEditor'
+import Whiteboard from './Whiteboard'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -332,7 +333,7 @@ function EventForm({
   const [editorLinkShared, setEditorLinkShared] = useState(event?.editorLinkShared ?? false)
   const [scriptHtml, setScriptHtml] = useState(event?.scriptHtml ?? '')
   const [scriptVideoRefs, setScriptVideoRefs] = useState(event?.scriptVideoRefs ?? [])
-  const [activeTab, setActiveTab] = useState<'details' | 'script'>('details')
+  const [activeTab, setActiveTab] = useState<'details' | 'script' | 'whiteboard'>('details')
 
   const scheduledPosts = events.filter((item) => item.date === when && item.kind === 'post' && item.id !== event?.id).length
   const atPostLimit = kind === 'post' && scheduledPosts >= DAILY_POST_LIMIT
@@ -390,6 +391,7 @@ function EventForm({
 
   function changeKind(nextKind: 'personal' | 'post') {
     setKind(nextKind)
+    setActiveTab('details')
     onKindChange(nextKind)
   }
 
@@ -416,19 +418,28 @@ function EventForm({
         <div className="event-form-tabs" role="tablist" aria-label="Video editor sections">
           <button type="button" role="tab" aria-selected={activeTab === 'details'} className={`tab ${activeTab === 'details' ? 'on' : ''}`} onClick={() => setActiveTab('details')}>Details</button>
           <button type="button" role="tab" aria-selected={activeTab === 'script'} className={`tab ${activeTab === 'script' ? 'on' : ''}`} onClick={() => setActiveTab('script')}>Script</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'whiteboard'} className={`tab ${activeTab === 'whiteboard' ? 'on' : ''}`} onClick={() => setActiveTab('whiteboard')}>Whiteboard</button>
         </div>
       )}
-      {kind === 'post' && canViewScripts && activeTab === 'script' ? (
-        <ScriptEditor
-          value={scriptHtml}
-          onChange={setScriptHtml}
-          references={scriptVideoRefs}
-          onReferencesChange={setScriptVideoRefs}
-          videos={events}
-          currentVideoId={event?.id}
-          disabled={!canEditScripts}
-        />
-      ) : (
+      {kind === 'post' && canViewScripts && (
+        <div hidden={activeTab !== 'script'}>
+          <ScriptEditor
+            value={scriptHtml}
+            onChange={setScriptHtml}
+            references={scriptVideoRefs}
+            onReferencesChange={setScriptVideoRefs}
+            videos={events}
+            currentVideoId={event?.id}
+            disabled={!canEditScripts}
+          />
+        </div>
+      )}
+      {kind === 'post' && canViewScripts && (
+        <div hidden={activeTab !== 'whiteboard'}>
+          <Whiteboard active={activeTab === 'whiteboard'} />
+        </div>
+      )}
+      {activeTab === 'details' && (
         <>
           <div className="field">
             <label htmlFor="t">Title</label>

@@ -59,3 +59,6 @@ Making it permanent for other people means publishing the app and passing Google
 
 The Content page lists uploads from the connected channel and loads older uploads in pages. Average view duration and engagement analytics use the last 30 complete days. Uploads shorter than 60 seconds are classified as Shorts. YouTube's public Analytics API does not expose video thumbnail impressions or thumbnail CTR, so Veode marks those metrics as unavailable rather than showing unrelated ad-impression data.
 Reconnect YouTube in Settings after granting new Google scopes. The `youtube.force-ssl` scope is needed to edit video titles, descriptions, and tags from Veode.
+
+## Use the local whiteboard
+Open a scheduled video in Calendar and choose **Whiteboard**. Paste or upload images, add and format text, draw, and move items around. The board is kept only in the open browser editor; it is not uploaded, cached, or attached to the video. Choose **Save board** to save a portable `.veode-board.json` file on your computer, then use **Open board** to continue later. Images are embedded in that file.
